@@ -1,33 +1,38 @@
-// 가족 여행 플래너 오프라인 실행용 서비스워커
-// 앱 파일만 저장해 둠 (일정 데이터는 폰 저장소 + Firebase가 담당)
-// 인터넷이 되면 항상 최신 파일을 받고, 안 되면 저장해 둔 파일로 열림
-const CACHE = "family-trip-v3";
-const SHELL = ["./", "./index.html", "./manifest.json", "./icon-192.png", "./icon-512.png"];
-
-self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
-});
-
-self.addEventListener("activate", (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
-});
-
-self.addEventListener("fetch", (e) => {
-  const req = e.request;
-  const url = new URL(req.url);
-  // Firebase·Gemini·구글지도 같은 다른 사이트 요청은 건드리지 않음
-  if (req.method !== "GET" || url.origin !== self.location.origin) return;
-  e.respondWith(
-    fetch(req)
-      .then(res => {
-        const copy = res.clone();
-        if (res.ok) caches.open(CACHE).then(c => c.put(req, copy));
-        return res;
-      })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match("./index.html")))
-  );
+/* Cache the app shell only; never intercept Firebase or AI/Maps requests. */
+const scope = new URL(self.registration.scope);
+const prefix = `family-trip-shell:${scope.pathname}:`;
+const CACHE = prefix + 'urban-v3.2-1';
+const index = new URL('index.html', scope).href;
+const candidate = new URL(new URL(self.location.href).searchParams.get('entry') || 'index.html', scope);
+const entry = candidate.origin === scope.origin && candidate.pathname.startsWith(scope.pathname) && (candidate.pathname.endsWith('.html') || candidate.pathname === scope.pathname) ? candidate.origin + candidate.pathname : index;
+const assets = ['manifest.json','icon-192.png','icon-512.png'].map(p => new URL(p,scope).href);
+const navigationPaths = new Set([index,scope.href,entry]);
+self.addEventListener('install', event => event.waitUntil((async () => {
+  const cache = await caches.open(CACHE);
+  const response = await fetch(entry, {cache:'reload'});
+  if (!response.ok || !response.headers.get('content-type')?.includes('text/html')) throw Error('App HTML unavailable');
+  await cache.put(entry,response);
+  await cache.addAll(assets);
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate', event => event.waitUntil((async () => {
+  for (const key of await caches.keys()) if (key.startsWith(prefix) && key !== CACHE) await caches.delete(key);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch', event => {
+  const request = event.request, url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== scope.origin) return;
+  const clean = url.origin + url.pathname;
+  if (request.mode === 'navigate' && navigationPaths.has(clean)) event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const res = await fetch(request, {cache:'no-cache'});
+      if (res.ok && res.headers.get('content-type')?.includes('text/html')) await cache.put(clean,res.clone());
+      if (res.ok) return res;
+      return (await cache.match(clean)) || (await cache.match(entry)) || res;
+    } catch {
+      return (await cache.match(clean)) || (await cache.match(entry)) || new Response('앱을 온라인에서 먼저 열어 주세요.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+    }
+  })());
+  else if (assets.includes(clean)) event.respondWith((async () => (await caches.match(clean)) || fetch(request))());
 });
