@@ -645,6 +645,26 @@
     .trip-row.active { background:#f2f2f3; border-color:#77797e; }
     #shareModal .section-box,#tripsModal .section-box { background:#f7f7f7!important; }
     @media(min-width:600px){.trip-title-wrap{flex-basis:auto}.header-actions{margin-left:0}}
+    /* V3.3: typography, selectable addresses, optional map panel. */
+    .card-title { font-size:21px; line-height:1.32; font-weight:800; letter-spacing:-.035em; }
+    .pr-info strong,.place-card strong,.flight-route { font-size:18px; line-height:1.35; }
+    .card-meta,.card-memo,.pc-line { font-size:13px; line-height:1.55; }
+    .card-title,.card-meta,.card-memo,.pc-line,.pr-info,.flight-route,.flight-sub { -webkit-user-select:text; user-select:text; }
+    .address-text { -webkit-user-select:text; user-select:text; overflow-wrap:anywhere; cursor:text; }
+    .address-copy { border:0; background:transparent; color:var(--text-muted); padding:3px 6px; font:inherit; font-size:12px; cursor:pointer; text-decoration:underline; }
+    .card-drag-handle { cursor:grab; color:var(--text-muted); padding:7px 5px; font-size:18px; touch-action:pan-y; user-select:none; }
+    .trip-map-sheet { max-height:94vh; max-height:94dvh; }
+    #tripMapCanvas { width:100%; height:46vh; height:46dvh; min-height:240px; border:1px solid var(--border); border-radius:12px; background:var(--surface-sub); }
+    .trip-map-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:8px 0; }
+    .trip-map-info { max-width:235px; color:#202124; font-size:13px; line-height:1.5; }
+    .trip-map-info strong { font-size:17px; }
+    .trip-map-info div { overflow-wrap:anywhere; }
+    .trip-map-missing-row { border-top:1px solid var(--border); padding:10px 0; font-size:13px; overflow-wrap:anywhere; }
+    .trip-map-choice { display:block; width:100%; margin:5px 0; text-align:left; white-space:normal; }
+    #tripMapError { color:var(--text-muted); font-size:13px; margin:6px 0; }
+    #tripMapCount { font-size:13px; color:var(--text-muted); }
+    #mapLinkOriginal { word-break:break-all; font-size:12px; }
+    .map-link-notice { font-size:13px; color:var(--text-muted); line-height:1.5; }
   </style>
 </head>
 <body>
@@ -697,13 +717,13 @@
       </button>
     </div>
 
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"><button class="mini-btn" onclick="selectToday(true)">오늘 일정</button><button class="mini-btn" onclick="sortDayByTime()">시간순 정렬</button><button class="mini-btn" onclick="switchTab('wishlist')">후보 장소 보기</button><button class="mini-btn" onclick="openTrash()">휴지통</button></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"><button class="mini-btn" onclick="selectToday(true)">오늘 일정</button><button class="mini-btn" onclick="sortDayByTime()">시간순 정렬</button><button class="mini-btn" onclick="switchTab('wishlist')">후보 장소 보기</button><button class="mini-btn" onclick="openTrash()">휴지통</button><button class="mini-btn" onclick="openTripMap('day')">🗺️ 해당 날짜 지도</button></div>
     <div id="scheduleList" class="drop-zone" data-target="schedule"></div>
   </section>
 
   <section id="tab-wishlist" class="tab-panel">
     <div class="section-box">
-      <strong>📌 가고 싶은 곳</strong>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><strong>📌 가고 싶은 곳</strong><button class="icon-btn" onclick="openTripMap('wish')">🗺️ 전체 지도 보기</button></div>
       <div class="search-input-row" style="margin-top:8px;">
         <input id="wishQuery" class="search-input" placeholder="장소 이름·주소·구글 지도 링크" onkeydown="if(event.key==='Enter') runWishSearch()" />
         <button class="icon-btn primary" onclick="runWishSearch()">검색</button>
@@ -1131,6 +1151,24 @@
   </div>
 </div>
 
+<div id="tripMapModal" class="modal-backdrop"><div class="modal-sheet trip-map-sheet">
+  <div class="modal-header"><h3 id="tripMapTitle">전체 지도</h3><button class="icon-btn" onclick="closeTripMap()">닫기</button></div>
+  <div class="trip-map-actions"><select id="tripMapCategory" class="mini-btn" aria-label="장소 종류"><option value="">모든 종류</option><option value="food">맛집·카페</option><option value="spot">관광</option><option value="expense">쇼핑</option><option value="hotel">숙소</option><option value="move">기타</option></select><button id="tripMapFit" class="mini-btn">전체 핀 보기</button><span id="tripMapCount"></span></div>
+  <div id="tripMapError" role="status"></div><div id="tripMapCanvas" aria-label="저장 장소 지도"></div>
+  <div class="trip-map-actions"><button class="icon-btn primary" id="tripMapLocate">미확인 위치 찾기</button></div>
+  <p class="map-link-notice">저장된 위치를 표시해요. 미확인 장소는 최대 20곳씩 조회하며, 비슷한 장소가 여러 개면 직접 선택해 주세요. 지도 및 위치 조회는 API 사용량에 포함돼요. 사진·경로 계산은 호출하지 않아요.</p><div id="tripMapMissing"></div>
+</div></div>
+<div id="mapLinkModal" class="modal-backdrop"><div class="modal-sheet">
+  <div class="modal-header"><h3>구글 지도 링크 가져오기</h3><button class="icon-btn" onclick="closeMapLinkImport()">닫기</button></div>
+  <div class="form-group"><label>원본 공유 링크</label><a id="mapLinkOriginal" target="_blank" rel="noopener"></a></div>
+  <div id="mapLinkStatus" class="map-link-notice" role="status"></div>
+  <div class="form-group"><label for="mapLinkName">장소명 *</label><input id="mapLinkName" class="form-control" placeholder="지도에 표시된 장소명"/></div>
+  <div class="form-group"><label for="mapLinkAddress">주소 (선택)</label><input id="mapLinkAddress" class="form-control" placeholder="주소를 입력하거나 붙여넣기"/></div>
+  <div class="form-row"><div class="form-group"><label for="mapLinkTarget">저장 위치</label><select id="mapLinkTarget" class="form-control"></select></div><div class="form-group"><label for="mapLinkCategory">종류</label><select id="mapLinkCategory" class="form-control"><option value="spot">관광·장소</option><option value="food">맛집·카페</option><option value="expense">쇼핑</option><option value="move">기타</option></select></div></div>
+  <button id="mapLinkLookup" class="icon-btn" onclick="lookupMapLink()">장소 정보 자동 확인</button>
+  <p class="map-link-notice">짧은 링크는 장소명을 직접 확인해야 할 수도 있어요. 자동 확인은 기존 API 설정을 사용하며 장소 정보 조회 비용이 발생할 수 있어요.</p>
+  <button class="btn-full" onclick="saveMapLinkImport()">저장하기</button>
+</div></div>
 <div id="trashModal" class="modal-backdrop"><div class="modal-sheet"><div class="modal-header"><h3>휴지통</h3><button class="icon-btn" onclick="closeModal('trashModal')">닫기</button></div><p style="font-size:12px;">삭제한 일정과 여행을 복구할 수 있어요. 영구 삭제는 되돌릴 수 없습니다.</p><div id="trashList"></div></div></div>
 <div id="undoToast" class="toast">
   <span id="toastMsg">일정이 삭제되었습니다.</span>
@@ -1975,7 +2013,7 @@
       headers: {
         "Content-Type": "application/json",
         "X-Goog-Api-Key": key,
-        "X-Goog-FieldMask": "nextPageToken,places.id,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.googleMapsUri,places.primaryTypeDisplayName" + (app.settings.showPhotos ? ",places.photos" : "")
+        "X-Goog-FieldMask": "nextPageToken,places.id,places.location,places.displayName,places.formattedAddress,places.rating,places.userRatingCount,places.googleMapsUri,places.primaryTypeDisplayName" + (app.settings.showPhotos ? ",places.photos" : "")
       },
       body: JSON.stringify(pageToken ? { textQuery: q, languageCode: "ko", pageSize: 10, pageToken } : { textQuery: q, languageCode: "ko", pageSize: 10 })
     });
@@ -1984,6 +2022,7 @@
     placeNext[q.trim().toLowerCase()] = data.nextPageToken || "";
     return (data.places || []).map(pl => cleanPlace({
       name: pl.displayName?.text,
+      placeId: pl.id, location: pl.location,
       address: pl.formattedAddress,
       rating: pl.rating,
       reviews: pl.userRatingCount,
@@ -2045,7 +2084,9 @@
       summary: String(p.summary || "").trim(),
       hours: String(p.hours || "").trim(),
       mapUrl: p.mapUrl || "",
-      photoName: String(p.photoName || "")
+      photoName: String(p.photoName || ""),
+      placeId: validMapPlaceId(p.placeId) ? p.placeId : "",
+      location: mapLocation(p.location)
     };
   }
 
@@ -2071,6 +2112,7 @@
 
   function mapsUrlFor(p) {
     if (p.mapUrl && /^https:\/\//.test(p.mapUrl)) return p.mapUrl;
+    if (validMapPlaceId(p.mapPlaceId || p.placeId)) return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.name||p.title,p.address].filter(Boolean).join(" "))}&query_place_id=${encodeURIComponent(p.mapPlaceId||p.placeId)}`;
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([p.name || p.title, p.address].filter(Boolean).join(" "))}`;
   }
 
@@ -2176,7 +2218,7 @@
       id: newId("p"),
       order: Date.now(),
       day,
-      category: typeToCategory(p.type),
+      category: p.category || typeToCategory(p.type),
       title: p.name,
       time: "",
       cost: 0,
@@ -2190,6 +2232,7 @@
       memo: "",
       visited: false
     };
+    if(validMapPlaceId(p.placeId)){item.mapPlaceId=p.placeId;item.mapPlaceSignature=mapSignature(item);rememberMapCoordinate(p.placeId,p.location);}
     state.items.push(item);
     markItemDirty(item.id);
     renderAll();
@@ -2252,7 +2295,7 @@
     const closeBtn=`<div style="text-align:right"><button class="mini-btn" data-action="results-clear" data-box="${boxId}" data-input="${inputId}">닫기</button></div>`;
     box.innerHTML='<div class="empty-hint">찾는 중...</div>';
     try{
-      if(looksLikeShare(q)){const p=await placeFromLink(q);if(!valid())return; if(p){lastQueryKey="";box.innerHTML=placeResultsHtml([p],mode)+closeBtn;}else{box.innerHTML=noKeyHtml(q,mode)+closeBtn;}return;}
+      if(googleShareUrl(q)){if(valid()){box.innerHTML="";openMapLinkImport(q,mode,inputId);}return;}
       if(!hasSearchKey()){box.innerHTML=noKeyHtml(q,mode)+closeBtn;return;}
       const list=await findPlaces(q);if(!valid())return;lastQueryKey=q.toLowerCase();box.innerHTML=placeResultsHtml(list,mode)+closeBtn;
     }catch(e){if(valid())box.innerHTML=`<div class="inline-notice show error">검색 실패: ${escapeHtml(e.message)}</div>`+noKeyHtml(q,mode)+closeBtn;}
@@ -2276,7 +2319,7 @@
       <div class="place-card" style="margin:0 0 11px;">
         <strong>${escapeHtml(p.title || p.name)}</strong>
         ${p.rating ? `<div class="pc-line">⭐ ${escapeHtml(p.rating)}${Number(p.reviews) ? ` (${Number(p.reviews).toLocaleString()})` : ""}</div>` : ""}
-        ${p.address ? `<div class="pc-line">📍 ${escapeHtml(p.address)}</div>` : ""}
+        ${p.address ? addressMarkup(p.address,"pc-line") : ""}
         ${(p.placeSummary || p.summary) ? `<div class="pc-line" style="color:#334155;">${escapeHtml(p.placeSummary || p.summary)}</div>` : ""}
         ${p.hours ? `<div class="pc-line">🕘 ${escapeHtml(p.hours)}</div>` : ""}
         <a class="mini-btn" href="${escapeHtml(mapsUrlFor(p))}" target="_blank" rel="noopener">구글 지도 열기 ↗</a>
@@ -2696,8 +2739,9 @@
 
     const card = document.createElement("div");
     card.className = "schedule-card" + (item.visited ? " visited" : "");
-    card.draggable = true;
-    card.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", item.id));
+    // Only the small handle is draggable; long-press/drag on text selects it.
+    card.draggable = false;
+    card.addEventListener("dragstart", (e) => {if(!e.target.closest(".card-drag-handle")){e.preventDefault();return;}e.dataTransfer.setData("application/x-family-trip-item",item.id);e.dataTransfer.effectAllowed="move";});
 
     card.innerHTML = `
       <div class="card-top">
@@ -2711,14 +2755,14 @@
           </div>
           ${item.photo ? `<img class="card-photo" src="${escapeHtml(item.photo)}" alt="" loading="lazy" />` : ""}
           <div class="card-title">${item.star?"⭐ ":""}${escapeHtml(item.title)}</div>${item.fixed?'<span class="badge">예약·확정</span>':""}${item.period?`<span class="badge">${escapeHtml(item.period)}</span>`:""}${item.region?`<span class="badge">${escapeHtml(item.region)}</span>`:""}${item.visited && item.visitedDay && item.visitedDay!==item.day?`<span class="badge">실제 방문 Day ${item.visitedDay}</span>`:""}
-          ${item.address ? `<div class="card-meta">📍 ${escapeHtml(item.address)}</div>` : ""}
+          ${item.address ? addressMarkup(item.address,"card-meta") : ""}
           ${item.placeSummary ? `<div class="card-meta" style="color:#334155;">${escapeHtml(item.placeSummary)}</div>` : ""}
           ${item.hours ? `<div class="card-meta">🕘 ${escapeHtml(item.hours)}</div>` : ""}
           ${item.memo ? `<div class="card-memo">${escapeHtml(item.memo)}</div>` : ""}
         </div>
       </div>
       <div class="card-actions">
-        <a class="mini-btn" href="${gmapsUrl}" target="_blank" rel="noopener">🗺️ 구글지도·리뷰</a>
+        <a class="mini-btn" href="${gmapsUrl}" target="_blank" rel="noopener">🗺️ 구글지도·리뷰</a><span class="card-drag-handle" draggable="true" title="카드를 끌어서 이동" aria-label="카드 이동 손잡이">⠿</span>
         ${isWishlist
           ? `<select class="mini-btn day-pick" data-id="${idAttr}" aria-label="일정에 넣을 날짜"><option value="">📅 일정에 넣기</option>${Array.from({ length: state.totalDays }, (_, k) => `<option value="${k + 1}">${escapeHtml(dayLabel(k + 1))}</option>`).join("")}</select>`
           : `<select class="mini-btn day-pick" data-id="${idAttr}"><option value="">날짜 이동</option><option value="0">가고 싶은 곳</option>${Array.from({length:state.totalDays},(_,k)=>k+1).filter(d=>d!==item.day).map(d=>`<option value="${d}">${escapeHtml(dayLabel(d))}</option>`).join("")}</select>`
@@ -3100,12 +3144,13 @@
   }
 
   document.querySelectorAll(".drop-zone").forEach(zone => {
-    zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("drag-over"); });
+    zone.addEventListener("dragover", (e) => { if(!Array.from(e.dataTransfer.types).includes("application/x-family-trip-item"))return; e.preventDefault(); zone.classList.add("drag-over"); });
     zone.addEventListener("dragleave", () => zone.classList.remove("drag-over"));
     zone.addEventListener("drop", (e) => {
       e.preventDefault();
       zone.classList.remove("drag-over");
-      const id = e.dataTransfer.getData("text/plain");
+      const id = e.dataTransfer.getData("application/x-family-trip-item");
+      if(!id)return;
       const target = zone.dataset.target === "wishlist" ? 0 : state.activeDay;
       moveItemToDay(id, target);
     });
@@ -3163,6 +3208,7 @@
     if (el && el.dataset.action !== "toggle-visited") {
       const { action, id } = el.dataset;
       switch (action) {
+        case "copy-address": { const address=el.parentElement.querySelector(".address-text")?.textContent||""; if(address)copyText(address).then(ok=>showToast(ok?"주소를 복사했어요.":"주소를 길게 눌러 직접 복사해 주세요."));break;}
         case "manual-search": {const mode=el.dataset.mode,q=el.dataset.query,url=(q.match(/https:\/\/\S+/)||[""])[0],p=looksLikeShare(q)?parsePlaceShare(q):null;const day=mode==="wish"?0:mode==="modal"?Number(val("placeTarget")):state.activeDay;closeModal("placeModal");openAddCardModal(day,{title:p?.name||(url?"":q),address:p?.address||"",mapUrl:url});break;}
         case "receipt-link": openModal("receiptModal");setVal("rcLink","link:"+id);setVal("rcStore",state.items.find(i=>i.id===id)?.title);break;
         case "receipt-edit": editReceipt(id);break;
@@ -3403,6 +3449,7 @@
     renderVault();
     renderTripSwitchLabel();
     refreshSyncBadge();
+    refreshOpenTripMap();
   }
 
   const requestSeq={},resultSets={}; let cardBaseline=null,hotelBaseline=null,receiptEditId="",receiptBaseline=null;
@@ -3442,6 +3489,332 @@
   document.getElementById('rcDay').addEventListener('change',()=>setVal('rcDate',dateString(dayDate(Number(val('rcDay'))))));
   document.getElementById('pasteImageInput').addEventListener('change',()=>beginRequest('paste'));
   document.getElementById('rawPasteText').addEventListener('input',()=>beginRequest('paste'));
+
+  /* V3.3: optional, on-demand map. Only place IDs are synced; coordinates stay in memory. */
+  const mapCoordinates = new Map();
+  const mapCoordinateTTL = 60 * 60 * 1000;
+  let tripMapSession = null, tripMapInstance = null, tripMapLoad = null, tripMapKey = '', tripMapMarkers = [], tripMapInfo = null;
+  const mapEl = id => document.getElementById(id);
+  function mapLocation(p) {
+    const lat = p?.latitude ?? p?.lat, lng = p?.longitude ?? p?.lng;
+    return typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat)<=90 && Math.abs(lng)<=180 ? {lat,lng} : null;
+  }
+  function validMapPlaceId(id) { return typeof id==='string' && /^[A-Za-z0-9_-]{8,300}$/.test(id); }
+  function mapSignature(i) { return JSON.stringify([i.title || i.name || '',i.address || '',i.mapUrl || '']); }
+  function rememberMapCoordinate(id, p) {
+    const point = mapLocation(p);
+    if (validMapPlaceId(id) && point) mapCoordinates.set(id,{point,at:Date.now()});
+  }
+  function cachedMapCoordinate(id) {
+    const c=mapCoordinates.get(id);
+    if (!c) return null;
+    if (Date.now()-c.at>=mapCoordinateTTL) {mapCoordinates.delete(id);return null;}
+    return c.point;
+  }
+  function mapIdFor(i) {
+    if (validMapPlaceId(i.mapPlaceId) && i.mapPlaceSignature===mapSignature(i)) return i.mapPlaceId;
+    try {
+      if (!safeMapUrl(i.mapUrl)) return '';
+      const u=new URL(i.mapUrl), id=u.searchParams.get('query_place_id')||u.searchParams.get('place_id');
+      return validMapPlaceId(id)?id:'';
+    } catch {return '';}
+  }
+  function mapApiKey() { return (app.settings.placesKey || app.settings.geminiKey || '').trim(); }
+  function loadTripMapLibrary(key) {
+    if (!key) return Promise.reject(Error('설정에 구글 Places API 키를 저장해 주세요.'));
+    if (tripMapKey && tripMapKey!==key) return Promise.reject(Error('API 키가 변경됐어요. 앱을 다시 열어 주세요.'));
+    if (window.google?.maps?.Map) return Promise.resolve();
+    if (tripMapLoad) return tripMapLoad;
+    tripMapKey=key;
+    tripMapLoad=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      let done=false;
+      const finish=err=>{if(done)return;done=true;clearTimeout(timer);delete window.familyTripMapReady;if(err){script.remove();reject(err);}else resolve();};
+      const timer=setTimeout(()=>finish(Error('지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.')),20000);
+      window.familyTripMapReady=()=>window.google?.maps?.Map?finish():finish(Error('지도 초기화에 실패했어요.'));
+      window.gm_authFailure=()=>{
+        const msg='Google Maps 인증 실패. Cloud Console에서 Maps JavaScript API, 결제 및 키 제한을 확인해 주세요.';
+        if(tripMapSession){mapEl('tripMapError').textContent=msg;mapEl('tripMapLocate').disabled=true;tripMapSession.ready=false;}
+        finish(Error(msg));
+      };
+      script.async=true;
+      script.src='https://maps.googleapis.com/maps/api/js?'+new URLSearchParams({key,callback:'familyTripMapReady',loading:'async',v:'quarterly',language:'ko'});
+      script.onerror=()=>finish(Error('지도 연결에 실패했어요. 인터넷 연결 또는 API 설정을 확인해 주세요.'));
+      document.head.appendChild(script);
+    }).catch(err=>{tripMapLoad=null;tripMapKey='';throw err;});
+    return tripMapLoad;
+  }
+  function mapSessionValid(s) { return tripMapSession===s && modalOpen('tripMapModal') && state.id===s.tripId && getRoomBaseUrl()===s.room; }
+  function mapItemsFor(s) {
+    return getSortedItems().filter(i=>{
+      if (i.leg || i.category==='flight' || i.receipt || i.receiptFor) return false;
+      if (s.mode==='wish') return dayOf(i)===0 && !isStay(i);
+      if (isStay(i)) return i.checkIn<=s.day && i.checkOut>=s.day;
+      return dayOf(i)===s.day && (i.category!=='move' || i.address || i.mapUrl);
+    });
+  }
+  function currentMapItem(s,r) {return mapSessionValid(s)?mapItemsFor(s).find(i=>i.id===r.id && mapSignature(i)===r.signature):null;}
+  function updateTripMapRows(s) {
+    const prev=new Map(s.rows.map(r=>[r.id,r]));
+    s.rows=mapItemsFor(s).map(i=>{
+      const signature=mapSignature(i), id=mapIdFor(i), old=prev.get(i.id);
+      if(old && old.signature===signature && (old.placeId===id||old.sampleMatch)) {old.item=i;old.point=cachedMapCoordinate(old.placeId);return old;}
+      return {id:i.id,item:i,signature,placeId:id,point:cachedMapCoordinate(id),choices:null,error:''};
+    });
+  }
+  function mapFilteredRows(s) { const cat=mapEl('tripMapCategory').value;return s.rows.filter(r=>!cat||r.item.category===cat); }
+  function mapCategoryColor(cat) {return ({food:'#d57c30',spot:'#3978bd',expense:'#8455ad',hotel:'#9c4b8a',move:'#58616b'})[cat]||'#505962';}
+  function clearTripMapMarkers() {
+    for(const m of tripMapMarkers)m.setMap(null);
+    tripMapMarkers=[];
+    if(tripMapInfo)tripMapInfo.close();
+  }
+  function mapExternalLink(i) {
+    const link=document.createElement('a');link.className='mini-btn';link.target='_blank';link.rel='noopener';
+    const placeId=mapIdFor(i);
+    link.href=placeId?'https://www.google.com/maps/search/?'+new URLSearchParams({api:'1',query:[i.title,i.address].filter(Boolean).join(' '),query_place_id:placeId}):mapsUrlFor(i);
+    link.textContent='구글 지도 열기 ↗';return link;
+  }
+  function showTripMapPlace(s,r,marker) {
+    const i=currentMapItem(s,r);if(!i)return;
+    const box=document.createElement('div');box.className='trip-map-info';
+    const title=document.createElement('strong');title.textContent=i.title;box.append(title);
+    for(const v of [i.address,i.rating?'⭐ '+i.rating+(i.reviews?' ('+Number(i.reviews).toLocaleString()+')':''):'',i.hours,i.placeSummary,i.memo,amountLabel(i)]){
+      if(!v)continue;const line=document.createElement('div');line.textContent=v;box.append(line);
+    }
+    const actions=document.createElement('div');actions.className='trip-map-actions';actions.append(mapExternalLink(i));
+    if(s.mode==='wish'){
+      const select=document.createElement('select');select.className='mini-btn';select.setAttribute('aria-label','일정에 넣을 날짜');
+      select.add(new Option('📅 일정에 넣기',''));
+      for(let d=1;d<=state.totalDays;d++)select.add(new Option(dayLabel(d),String(d)));
+      select.onchange=()=>{if(!select.value||!currentMapItem(s,r))return;const d=Number(select.value);moveItemToDay(i.id,d);showToast(dayLabel(d)+'에 이동했어요.');};actions.append(select);
+    }
+    box.append(actions);tripMapInfo.setContent(box);tripMapInfo.open({map:tripMapInstance,anchor:marker});
+  }
+  function drawTripMap(s,fit=true) {
+    if(!mapSessionValid(s)||!s.ready||!tripMapInstance)return;
+    clearTripMapMarkers();const rows=mapFilteredRows(s).filter(r=>r.point), bounds=new google.maps.LatLngBounds();
+    rows.forEach(r=>{
+      const marker=new google.maps.Marker({map:tripMapInstance,position:r.point,title:r.item.title,icon:{path:'M0 0 C-6 -9 -13 -15 -13 -24 A13 13 0 1 1 13 -24 C13 -15 6 -9 0 0Z',fillColor:mapCategoryColor(r.item.category),fillOpacity:1,strokeColor:'#fff',strokeWeight:2,scale:1,anchor:new google.maps.Point(0,0)},label:{text:String(r.item.title||'장소').slice(0,22),color:'#202124',fontSize:'11px',fontWeight:'600'}});
+      // Put text below the pin rather than covering its colored center.
+      const icon=marker.getIcon();if(icon&&typeof icon==='object'){icon.labelOrigin=new google.maps.Point(0,9);marker.setIcon(icon);}
+      marker.addListener('click',()=>showTripMapPlace(s,r,marker));tripMapMarkers.push(marker);bounds.extend(r.point);
+    });
+    if(fit && rows.length===1){tripMapInstance.setCenter(rows[0].point);tripMapInstance.setZoom(15);}
+    else if(fit && rows.length>1){tripMapInstance.fitBounds(bounds,55);google.maps.event.addListenerOnce(tripMapInstance,'idle',()=>{if(tripMapInstance.getZoom()>17)tripMapInstance.setZoom(17);});}
+  }
+  function renderTripMapStatus(s) {
+    if(!mapSessionValid(s))return;
+    const rows=mapFilteredRows(s), found=rows.filter(r=>r.point).length, waiting=rows.filter(r=>!r.point&&!r.choices?.length&&!r.error).length;
+    mapEl('tripMapCount').textContent=`지도 표시 ${found}/${rows.length}곳${rows.length!==s.rows.length?' · 전체 '+s.rows.length+'곳':''}`;
+    mapEl('tripMapLocate').textContent=s.busy?'위치 확인 중…':waiting?`미확인 위치 찾기 (${Math.min(waiting,20)}곳)`:'미확인 위치 찾기';
+    mapEl('tripMapLocate').disabled=!s.ready||s.busy||!waiting;
+    const list=mapEl('tripMapMissing');list.replaceChildren();
+    if(!rows.length){list.textContent='표시할 장소가 없어요.';return;}
+    for(const r of rows.filter(x=>!x.point)){
+      const wrap=document.createElement('div');wrap.className='trip-map-missing-row';
+      const title=document.createElement('strong');title.textContent=r.item.title;wrap.append(title);
+      const desc=document.createElement('div');desc.textContent=r.error||r.item.address||'위치 확인 필요';wrap.append(desc);
+      if(r.choices?.length){
+        const hint=document.createElement('div');hint.textContent='맞는 장소를 선택해 주세요.';wrap.append(hint);
+        for(const c of r.choices){const btn=document.createElement('button');btn.className='mini-btn trip-map-choice';btn.textContent=c.name+' · '+(c.address||'주소 없음');btn.disabled=s.busy;btn.onclick=()=>{if(!s.busy&&acceptTripMapPlace(s,r,c)){renderTripMapStatus(s);drawTripMap(s);}};wrap.append(btn);}
+        const retry=document.createElement('button');retry.className='mini-btn';retry.textContent='다시 찾기';retry.disabled=s.busy;retry.onclick=()=>{if(!s.busy){r.choices=null;r.error='';locateTripMap(s,[r]);}};wrap.append(retry);
+      }else if(r.error){const btn=document.createElement('button');btn.className='mini-btn';btn.textContent='다시 찾기';btn.disabled=s.busy;btn.onclick=()=>{if(!s.busy){r.error='';locateTripMap(s,[r]);}};wrap.append(btn);}
+      wrap.append(mapExternalLink(r.item));list.append(wrap);
+    }
+  }
+  function acceptTripMapPlace(s,r,c) {
+    const i=currentMapItem(s,r);if(!i||!c.point||!validMapPlaceId(c.id))return false;
+    rememberMapCoordinate(c.id,c.point);r.placeId=c.id;r.point=c.point;r.error='';r.choices=null;
+    if(!state.isSample && (i.mapPlaceId!==c.id||i.mapPlaceSignature!==r.signature)){
+      i.mapPlaceId=c.id;i.mapPlaceSignature=r.signature;markItemDirty(i.id,['mapPlaceId','mapPlaceSignature']);
+    }
+    // Sample data must not become a real trip merely by looking at the map.
+    if(state.isSample){r.sampleMatch=true;}
+    return true;
+  }
+  async function mapPlacesRequest(url, options, mask, signal, key) {
+    const res=await fetch(url,{...options,signal,headers:{'Content-Type':'application/json','X-Goog-Api-Key':key,'X-Goog-FieldMask':mask}});
+    if(!res.ok){const err=Error(res.status===429?'API 사용량 한도에 도달했어요.':res.status===401||res.status===403?'Places API 키·결제·사용 권한을 확인해 주세요.':`장소 위치 조회 실패 (${res.status})`);err.status=res.status;throw err;}
+    return res.json();
+  }
+  const normalizeMapText=v=>String(v||'').normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');
+  async function resolveTripMapRow(s,r,signal) {
+    if(!currentMapItem(s,r))return;
+    if(r.placeId){
+      const c=await mapPlacesRequest('https://places.googleapis.com/v1/places/'+encodeURIComponent(r.placeId),{},'id,location',signal,s.key);
+      const point=mapLocation(c.location);
+      if(!point)throw Error('좌표가 없는 장소예요.');
+      if(mapSessionValid(s))acceptTripMapPlace(s,r,{id:c.id||r.placeId,point});return;
+    }
+    const savedUrl=googleShareUrl(r.item.mapUrl);
+    if(savedUrl && !/\/maps\/search\//.test(savedUrl)){
+      const exactId=await resolveMapUrlId(savedUrl,s.key,signal);
+      if(!currentMapItem(s,r))return;
+      if(exactId){const details=await mapPlacesRequest('https://places.googleapis.com/v1/places/'+encodeURIComponent(exactId),{},'id,location',signal,s.key);const point=mapLocation(details.location);if(point){acceptTripMapPlace(s,r,{id:details.id||exactId,point});return;}}
+    }
+    // Old or manually saved items: ask for confirmation unless the stored address or full map URL matches.
+    const i=r.item,query=[i.title,i.address,i.region].filter(Boolean).join(' ') + (!i.address&&!i.region&&s.title?' '+s.title:'');
+    const data=await mapPlacesRequest('https://places.googleapis.com/v1/places:searchText',{method:'POST',body:JSON.stringify({textQuery:query,languageCode:'ko',pageSize:5})},'places.id,places.location,places.displayName,places.formattedAddress,places.googleMapsUri',signal,s.key);
+    if(!currentMapItem(s,r))return;
+    const choices=(data.places||[]).map(p=>({id:p.id,point:mapLocation(p.location),name:p.displayName?.text||'장소',address:p.formattedAddress||'',url:p.googleMapsUri||''})).filter(c=>c.point&&validMapPlaceId(c.id));
+    const strong=choices.filter(c=>(i.mapUrl&&c.url===i.mapUrl)||(i.address&&normalizeMapText(i.address)===normalizeMapText(c.address)&&normalizeMapText(i.title)===normalizeMapText(c.name)));
+    if(strong.length===1)acceptTripMapPlace(s,r,strong[0]);
+    else if(choices.length)r.choices=choices;
+    else r.error='정확한 위치를 찾지 못했어요. 기존 장소의 이름·주소를 확인해 주세요.';
+  }
+  async function locateTripMap(s, selected=null) {
+    if(!mapSessionValid(s)||!s.ready||s.busy)return;
+    const rows=selected||mapFilteredRows(s).filter(r=>!r.point&&!r.choices?.length&&!r.error).slice(0,20);
+    if(!rows.length)return;
+    s.busy=true;const controller=new AbortController();s.controller=controller;renderTripMapStatus(s);
+    // Sequential lookups keep requests bounded. No retries or background requests.
+    try{
+      for(const r of rows){
+        if(!mapSessionValid(s)||controller.signal.aborted)break;
+        try{await resolveTripMapRow(s,r,controller.signal);}catch(e){
+          if(controller.signal.aborted||!mapSessionValid(s))break;
+          r.error=e.message||'위치 확인 실패';
+          if([401,403,429].includes(e.status)){mapEl('tripMapError').textContent=r.error;break;}
+        }
+        renderTripMapStatus(s);
+      }
+    }finally{if(mapSessionValid(s)){s.busy=false;s.controller=null;updateTripMapRows(s);renderTripMapStatus(s);drawTripMap(s);}}
+  }
+  async function openTripMap(mode) {
+    if(tripMapSession)closeTripMap();
+    const s={mode,day:state.activeDay,tripId:state.id,room:getRoomBaseUrl(),title:state.title,key:mapApiKey(),rows:[],ready:false,busy:false};tripMapSession=s;
+    mapEl('tripMapTitle').textContent=mode==='wish'?'가고 싶은 곳 · 전체 지도':dayLabel(s.day)+' 지도';
+    mapEl('tripMapCategory').value='';mapEl('tripMapError').textContent='';
+    openModal('tripMapModal');updateTripMapRows(s);renderTripMapStatus(s);
+    if(!s.rows.length)return;
+    if(!s.key){mapEl('tripMapError').textContent='기존 구글 장소 검색 키가 필요해요. 설정을 확인해 주세요.';return;}
+    if(!navigator.onLine){mapEl('tripMapError').textContent='오프라인에서는 구글 지도를 새로 불러올 수 없어요. 기존 일정은 그대로 사용할 수 있어요.';return;}
+    mapEl('tripMapError').textContent='지도 불러오는 중…';
+    try{
+      await loadTripMapLibrary(s.key);if(!mapSessionValid(s))return;
+      if(!tripMapInstance){tripMapInstance=new google.maps.Map(mapEl('tripMapCanvas'),{center:{lat:0,lng:0},zoom:2,mapTypeControl:false,streetViewControl:false,fullscreenControl:false,clickableIcons:false,gestureHandling:'greedy'});tripMapInfo=new google.maps.InfoWindow();}
+      s.ready=true;mapEl('tripMapError').textContent='';google.maps.event.trigger(tripMapInstance,'resize');drawTripMap(s);renderTripMapStatus(s);
+      if(app.settings.paidSearch){const pending=s.rows.filter(r=>!r.point).slice(0,20);if(pending.length)await locateTripMap(s,pending);}
+    }catch(e){if(mapSessionValid(s)){mapEl('tripMapError').textContent=e.message||'지도를 불러오지 못했어요.';renderTripMapStatus(s);}}
+  }
+  function closeTripMap() {
+    if(tripMapSession?.controller)tripMapSession.controller.abort();
+    tripMapSession=null;clearTripMapMarkers();closeModal('tripMapModal');
+  }
+  function refreshOpenTripMap() {
+    const s=tripMapSession;if(!s)return;
+    if(!mapSessionValid(s)){closeTripMap();return;}
+    const before=JSON.stringify(s.rows.map(r=>[r.id,r.signature,r.placeId,r.item.memo,r.item.rating,r.item.category]));
+    if(s.busy)return;
+    updateTripMapRows(s);
+    const after=JSON.stringify(s.rows.map(r=>[r.id,r.signature,r.placeId,r.item.memo,r.item.rating,r.item.category]));
+    if(before!==after){renderTripMapStatus(s);drawTripMap(s,false);}
+  }
+  mapEl('tripMapCategory').addEventListener('change',()=>{const s=tripMapSession;if(s){renderTripMapStatus(s);drawTripMap(s);}});
+  mapEl('tripMapLocate').addEventListener('click',()=>{if(tripMapSession)locateTripMap(tripMapSession);});
+  mapEl('tripMapFit').addEventListener('click',()=>{if(tripMapSession)drawTripMap(tripMapSession);});
+
+  /* Google share URL import: never use the short URL as a text search query. */
+  function addressMarkup(address,cls) {
+    return `<div class="${cls}">📍 <span class="address-text">${escapeHtml(address)}</span><button type="button" class="address-copy" data-action="copy-address" aria-label="주소 복사">복사</button></div>`;
+  }
+  function googleShareUrl(text) {
+    const urls=String(text||'').match(/https?:\/\/[^\s<>"']+/g)||[];
+    for(let raw of urls){
+      raw=raw.replace(/[),.;!?\u3002\uff09]+$/,'');
+      try{const u=new URL(raw), host=u.hostname.toLowerCase();
+        const google= /^(?:(?:www|maps)\.)?google\.(?:com|co\.[a-z]{2}|[a-z]{2}|com\.[a-z]{2})$/.test(host);
+        if(u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&((host==='maps.app.goo.gl'&&u.pathname.length>1)||(host==='goo.gl'&&u.pathname.startsWith('/maps/'))||(google&&(u.pathname.startsWith('/maps')||host.startsWith('maps.')))))return u.href;
+      }catch{}
+    }return '';
+  }
+  function sharedPlaceParsed(text,url){
+    const parts=String(text||'').replace(/https?:\/\/[^\s<>"']+/g,'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+    const parsed=parsePlaceShare(text);
+    let name=parts[0]||'',address=parsed?.address||parts[1]||'',placeId='';
+    if(address&&/^\s*[0-5][.,]\d(?:\s|★|\(|$)/.test(address))address='';
+    try{const u=new URL(url);placeId=u.searchParams.get('query_place_id')||u.searchParams.get('place_id')||'';
+      if(!name){const m=u.pathname.match(/\/maps\/place\/([^/@]+)/);const q=(m?decodeURIComponent(m[1]):u.searchParams.get('query')||u.searchParams.get('q')||'').replace(/\+/g,' ');if(q&&!/^[-+\d.,\s]+$/.test(q)&&!/^place_id:/i.test(q))name=q;}
+    }catch{}
+    if(/^구글\s*지도$|^Google Maps$/i.test(name))name='';
+    return {name,address,rating:parsed?.rating||'',placeId:validMapPlaceId(placeId)?placeId:'',mapUrl:url};
+  }
+  let mapResolverUnavailableKey='';
+  async function resolveMapUrlId(url,key,signal){
+    if(!key||mapResolverUnavailableKey===key)return '';
+    try{const res=await fetch('https://mapstools.googleapis.com/v1:resolveMapsUrls',{method:'POST',signal,headers:{'Content-Type':'application/json','X-Goog-Api-Key':key},body:JSON.stringify({urls:[url]})});
+      if(!res.ok){if([401,403,404].includes(res.status))mapResolverUnavailableKey=key;return '';}
+      const data=await res.json(),id=String(data.entities?.[0]?.place||'').replace(/^places\//,'');return validMapPlaceId(id)?id:'';
+    }catch{return '';}
+  }
+  async function resolveSharedPlace(url,seed,key,signal){
+    const id=seed.placeId||await resolveMapUrlId(url,key,signal);
+    if(id&&key){
+      try{const d=await mapPlacesRequest('https://places.googleapis.com/v1/places/'+encodeURIComponent(id),{},'id,displayName,formattedAddress,location,primaryTypeDisplayName',signal,key);
+        if(d.displayName?.text)return {...seed,name:d.displayName.text,address:d.formattedAddress||seed.address,placeId:d.id||id,location:mapLocation(d.location),type:d.primaryTypeDisplayName?.text||''};
+      }catch{}
+    }
+    // Existing Gemini key is an optional fallback when the link resolver is unavailable.
+    // Do not accept a model-generated location unless URL retrieval actually succeeded.
+    if(!seed.name && app.settings.geminiKey && app.settings.paidSearch && !signal?.aborted){
+      try {
+        const res=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key='+encodeURIComponent(app.settings.geminiKey),{method:'POST',signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:'이 링크에서 실제로 읽은 단일 장소 이름과 주소만 JSON으로 반환해. 확인할 수 없다면 빈 값을 반환하고 추측하지 마. {"name":"","address":""}\n'+url}]}],tools:[{url_context:{}}]})});
+        if(res.ok){const d=await res.json(),c=d.candidates?.[0],m=c?.urlContextMetadata||c?.url_context_metadata,urls=m?.urlMetadata||m?.url_metadata||[];
+          if(urls.some(x=>(x.urlRetrievalStatus||x.url_retrieval_status)==='URL_RETRIEVAL_STATUS_SUCCESS')){
+            const raw=(c.content?.parts||[]).map(p=>p.text||'').join(''),json=raw.match(/\{[\s\S]*\}/),o=json?JSON.parse(json[0]):null;
+            if(typeof o?.name==='string'&&o.name.trim())return {...seed,name:o.name.trim(),address:typeof o.address==='string'?o.address.trim():'',aiSuggested:true};
+          }
+        }
+      }catch{}
+    }
+    // A URL may not expose its place name to a browser. Keep the original instead of guessing.
+    return seed.name?seed:null;
+  }
+  let mapLinkSession=null;
+  function mapLinkValid(s){return mapLinkSession===s&&modalOpen('mapLinkModal')&&state.id===s.trip&&getRoomBaseUrl()===s.room;}
+  function openMapLinkImport(text,mode,inputId){
+    const url=googleShareUrl(text);if(!url)return false;
+    if(mapLinkSession?.controller)mapLinkSession.controller.abort();
+    const seed=sharedPlaceParsed(text,url), target=mode==='wish'?0:mode==='modal'?Number(val('placeTarget')):state.activeDay;
+    const s={trip:state.id,room:getRoomBaseUrl(),mode,inputId,url,seed,controller:null,busy:false};mapLinkSession=s;
+    if(mode==='modal')closeModal('placeModal');
+    const a=mapEl('mapLinkOriginal');a.href=url;a.textContent=url;
+    setVal('mapLinkName',seed.name);setVal('mapLinkAddress',seed.address);setVal('mapLinkCategory','spot');
+    const select=mapEl('mapLinkTarget');select.replaceChildren(new Option('가고 싶은 곳','0'));for(let d=1;d<=state.totalDays;d++)select.add(new Option(dayLabel(d),String(d)));select.value=String(target);
+    mapEl('mapLinkLookup').disabled=!app.settings.paidSearch||!mapApiKey();
+    mapEl('mapLinkStatus').textContent=seed.name?'링크에서 장소명을 읽었어요. 저장 전에 확인해 주세요.':'원본 링크를 보관했어요. 장소명을 확인하거나 직접 입력해 주세요.';
+    openModal('mapLinkModal');
+    if(!seed.name&&app.settings.paidSearch&&mapApiKey()&&navigator.onLine)lookupMapLink();
+    return true;
+  }
+  async function lookupMapLink(){
+    const s=mapLinkSession;if(!s||!mapLinkValid(s)||s.busy||!app.settings.paidSearch||!mapApiKey())return;
+    s.busy=true;const controller=new AbortController();s.controller=controller;
+    const name=val('mapLinkName'),address=val('mapLinkAddress');mapEl('mapLinkLookup').disabled=true;mapEl('mapLinkStatus').textContent='공유 링크의 장소를 확인하는 중…';
+    const timer=setTimeout(()=>controller.abort(),12000);
+    try{const place=await resolveSharedPlace(s.url,s.seed,mapApiKey(),controller.signal);if(!mapLinkValid(s))return;
+      if(place){s.seed=place;if(val('mapLinkName')===name)setVal('mapLinkName',place.name);if(val('mapLinkAddress')===address)setVal('mapLinkAddress',place.address);if(place.type&&val('mapLinkCategory')==='spot')setVal('mapLinkCategory',typeToCategory(place.type));mapEl('mapLinkStatus').textContent=place.aiSuggested?'AI가 링크에서 읽은 정보예요. 이름과 주소가 맞는지 확인해 주세요.':'장소 정보를 확인했어요. 맞는 지점인지 확인해 주세요.';}
+      else mapEl('mapLinkStatus').textContent='자동으로 이름을 읽지 못했어요. 위 원본 링크를 열어 장소명을 복사하거나 입력하면 바로 저장할 수 있어요.';
+    }finally{clearTimeout(timer);if(mapLinkValid(s)){s.busy=false;s.controller=null;mapEl('mapLinkLookup').disabled=!app.settings.paidSearch||!mapApiKey();}}
+  }
+  function closeMapLinkImport(){if(mapLinkSession?.controller)mapLinkSession.controller.abort();mapLinkSession=null;closeModal('mapLinkModal');}
+  function saveMapLinkImport(){
+    const s=mapLinkSession;if(!s||!mapLinkValid(s))return;
+    const name=val('mapLinkName').trim(),address=val('mapLinkAddress').trim(),day=Number(val('mapLinkTarget'));
+    if(!name){mapEl('mapLinkStatus').textContent='장소명을 입력해 주세요.';return;}
+    if(!Number.isInteger(day)||day<0||day>state.totalDays){mapEl('mapLinkStatus').textContent='저장할 날짜를 다시 선택해 주세요.';return;}
+    const same=name===s.seed.name&&address===s.seed.address;
+    if(!addPlaceToTrip({name,address,mapUrl:s.url,category:val('mapLinkCategory'),rating:same?s.seed.rating:'',placeId:same?s.seed.placeId:'',location:same?s.seed.location:null},day))return;
+    if(s.inputId)setVal(s.inputId,'');const boxes={wish:'wishResults',day:'dayResults',bar:'searchResults',modal:'placeResults'};if(boxes[s.mode])mapEl(boxes[s.mode]).innerHTML='';closeMapLinkImport();
+  }
+  // A normal paste into any of the three search boxes opens the link importer immediately.
+  for(const [inputId,mode] of [['dayQuery','day'],['wishQuery','wish'],['placeQuery','modal'],['placeSearchInput','bar']]){
+    mapEl(inputId).addEventListener('paste',e=>{const t=e.clipboardData?.getData('text')||'';if(!googleShareUrl(t))return;e.preventDefault();beginRequest(mode);setVal(inputId,t);openMapLinkImport(t,mode,inputId);});
+  }
+  // Existing hotel flow also prefers exact link resolution; it still supports manual entry with the original URL.
+  const oldPlaceFromLink=placeFromLink;
+  placeFromLink=async function(text){const url=googleShareUrl(text);if(!url)return oldPlaceFromLink(text);const seed=sharedPlaceParsed(text,url);if(seed.name)return cleanPlace(seed);if(!app.settings.paidSearch||!mapApiKey())return null;const c=new AbortController(),timer=setTimeout(()=>c.abort(),12000);try{const p=await resolveSharedPlace(url,seed,mapApiKey(),c.signal);return p?cleanPlace(p):null;}finally{clearTimeout(timer);}};
 
   applyInviteLinkParams();
   selectToday(false);

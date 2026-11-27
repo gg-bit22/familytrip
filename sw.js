@@ -1,7 +1,7 @@
 /* Cache the app shell only; never intercept Firebase or AI/Maps requests. */
 const scope = new URL(self.registration.scope);
 const prefix = `family-trip-shell:${scope.pathname}:`;
-const CACHE = prefix + 'urban-v3.2-1';
+const CACHE = prefix + 'urban-v3.3-map-1';
 const index = new URL('index.html', scope).href;
 const candidate = new URL(new URL(self.location.href).searchParams.get('entry') || 'index.html', scope);
 const entry = candidate.origin === scope.origin && candidate.pathname.startsWith(scope.pathname) && (candidate.pathname.endsWith('.html') || candidate.pathname === scope.pathname) ? candidate.origin + candidate.pathname : index;
