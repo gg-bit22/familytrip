@@ -1064,7 +1064,7 @@
     </div>
     <button id="receiptSaveBtn" class="btn-full" onclick="saveReceiptCard()">저장하기</button>
     <div id="rcSavedList"></div>
-    <div style="text-align:right;font-size:11px;color:#9ca3af;margin-top:10px;">앱 버전 12.20-사진4</div>
+    <div style="text-align:right;font-size:11px;color:#9ca3af;margin-top:10px;">앱 버전 12.20-사진5</div>
   </div>
 </div>
 
@@ -2904,13 +2904,13 @@
   async function handleReceiptPreview(e){
     const file=e.target.files[0];e.target.value="";if(!file)return;const trip=state.id,seq=beginRequest("receipt");
     compressImage(file).then(d=>{if(!modalOpen("receiptModal"))return;const dr=photoDrafts.rc;dr.ids=dr.ids.filter(x=>!dr.auto||x!==dr.auto);const pid=newId("ph");dr.added[pid]=d;dr.auto=pid;dr.ids.unshift(pid);renderPhotoDraft("rc");}).catch(()=>{});
-    for(const k of ["rcStore","rcAmount","rcCurrency","rcMenu","rcMemo","rcTime","rcDate"])setVal(k,"");setVal("rcCurrency","JPY");
+    for(const k of ["rcStore","rcAmount","rcCurrency","rcMenu","rcMemo","rcTime","rcDate"])setVal(k,"");setVal("rcCurrency","JPY");setVal("rcStore",linkedTitle());
     if(!app.settings.geminiKey){document.getElementById("receiptSaveBtn").disabled=false;setNotice("receiptStatus","AI 키가 없어요. 직접 입력해 주세요.");return;}
     document.getElementById("receiptSaveBtn").disabled=true;setNotice("receiptStatus","영수증을 읽는 중...");
     const valid=()=>requestValid("receipt",seq,trip)&&modalOpen("receiptModal");
     try{const raw=await geminiText([{text:'영수증의 실제 정보를 JSON으로 추출. 추측 및 환산 금지. 모르면 빈 문자열. 메뉴는 품목마다 한 줄 문자열로 \"원문 (한국어 번역) x수량 가격\" 형식. {"store":"","amount":null,"currency":"ISO 4217","date":"YYYY-MM-DD","time":"HH:MM","type":"food|shopping|etc","menu":["品名 (번역) x1 500"]}'},{inline_data:{mime_type:file.type||"image/jpeg",data:await fileToBase64(file)}}]);if(!valid())return;
       const m=raw.match(/\{[\s\S]*\}/);if(!m)throw Error("인식 실패");const a=JSON.parse(m[0]);
-      setVal("rcStore",a.store);setVal("rcAmount",toAmount(a.amount ?? a.total));setVal("rcCurrency",/^[A-Z]{3}$/.test(String(a.currency||"").trim().toUpperCase())?String(a.currency).trim().toUpperCase():"JPY");setVal("rcDate",a.date);setVal("rcTime",a.time);setVal("rcMenu",menuText(a.menu||a.items));receiptDateChanged();
+      setVal("rcStore",String(a.store||"").trim()||linkedTitle());setVal("rcAmount",toAmount(a.amount ?? a.total));setVal("rcCurrency",/^[A-Z]{3}$/.test(String(a.currency||"").trim().toUpperCase())?String(a.currency).trim().toUpperCase():"JPY");setVal("rcDate",a.date);setVal("rcTime",a.time);setVal("rcMenu",menuText(a.menu||a.items));receiptDateChanged();
       if(val("rcLink").startsWith("new:"))setVal("rcLink",a.type==="food"?"new:food":a.type==="shopping"?"new:expense":"new:spot");setNotice("receiptStatus",/^[A-Z]{3}$/.test(String(a.currency||"").trim().toUpperCase())?"읽었어요. 금액·통화·메뉴를 확인해 주세요.":"통화를 인식하지 못해 기본값인 JPY(엔)를 넣었어요. 영수증과 대조해 주세요.");
     }catch(e){if(valid())setNotice("receiptStatus","인식 실패. 직접 입력해 주세요.",true);}finally{if(valid())document.getElementById("receiptSaveBtn").disabled=false;}
   }
@@ -2972,6 +2972,8 @@
   setTimeout(flushPhotos,3000);
 
   // "¥5,341", "5,341円" 같은 글자도 숫자만 남김
+  // 일정에 연결된 영수증이면 그 일정 이름 (영수증에 가게 이름이 없을 때 대신 씀)
+  function linkedTitle(){const l=val("rcLink")||"";if(!l.startsWith("link:"))return "";return state.items.find(i=>i.id===l.slice(5)&&!i.deletedAt)?.title||"";}
   function toAmount(v){if(v==null)return "";const t=String(v).replace(/[^\d.]/g,"");return t&&Number.isFinite(Number(t))?String(Number(t)):"";}
   // Gemini가 메뉴를 문자열/객체/배열 어떤 모양으로 줘도 사람이 읽는 줄 글로 바꿈
   function menuText(m){
@@ -2990,6 +2992,7 @@
   }
   function saveReceiptCard(){
     if(document.getElementById("receiptSaveBtn").disabled)return;
+    if(!val("rcStore").trim())setVal("rcStore",linkedTitle());
     if(!Number(val("rcDay"))){const fb=Math.min(Math.max(state.activeDay||1,1),state.totalDays);setVal("rcDay",fb);}
     const title=val("rcStore").trim(),amountText=toAmount(val("rcAmount")),amount=Number(amountText),currency=val("rcCurrency").trim().toUpperCase(),day=Number(val("rcDay")),link=val("rcLink"),date=val("rcDate")||dateString(dayDate(day));
     const missing=!title?["rcStore","상호명을 적어 주세요."]:(amountText===""||!Number.isFinite(amount))?["rcAmount","금액을 숫자로 적어 주세요. (예: 5341)"]:!/^[A-Z]{3}$/.test(currency)?["rcCurrency","통화를 영어 세 글자로 적어 주세요. (예: JPY)"]:!day?["rcDay","일차를 골라 주세요."]:null;
