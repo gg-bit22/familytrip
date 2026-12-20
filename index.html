@@ -444,6 +444,20 @@
       font-size: 13.5px;
     }
     .log-item:last-child { border-bottom: none; }
+    .log-sheet-head { display:flex; justify-content:space-between; align-items:flex-end; gap:8px; padding-bottom:10px; margin-bottom:4px; border-bottom:2px solid #111827; }
+    .log-sheet-head strong { font-size:16px; display:block; }
+    .log-sheet-head span { font-size:12px; color:var(--text-muted); }
+    .log-entry { display:grid; grid-template-columns:52px 1fr; gap:10px; padding:12px 0; border-bottom:1px dashed var(--border); }
+    .log-entry:last-child { border-bottom:none; }
+    .log-time { font-weight:800; font-size:14px; font-variant-numeric:tabular-nums; color:#111827; padding-top:1px; }
+    .log-place { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
+    .log-place strong { font-size:15px; word-break:keep-all; }
+    .log-place .record-amount { white-space:nowrap; }
+    .log-buy { margin-top:6px; font-size:13px; color:#374151; }
+    .log-buy ul { margin:2px 0 0; padding-left:18px; }
+    .log-buy li { margin:2px 0; }
+    .log-buy-head { font-size:12px; color:var(--text-muted); }
+    .log-btns { margin-top:8px; display:flex; flex-wrap:wrap; gap:4px; }
 
     .toast {
       position: fixed;
@@ -1064,7 +1078,7 @@
     </div>
     <button id="receiptSaveBtn" class="btn-full" onclick="saveReceiptCard()">저장하기</button>
     <div id="rcSavedList"></div>
-    <div style="text-align:right;font-size:11px;color:#9ca3af;margin-top:10px;">앱 버전 12.20-사진7</div>
+    <div style="text-align:right;font-size:11px;color:#9ca3af;margin-top:10px;">앱 버전 12.20-기록표</div>
   </div>
 </div>
 
@@ -2833,7 +2847,25 @@
     });
   }
 
-  function renderDailyLog(){const d=state.activeDay,items=recordItems(d);const preview=document.getElementById("liveDailyPreview");preview.innerHTML=`<strong>${escapeHtml(dayLabel(d))} 여행 기록</strong>`+(items.length?items.map(i=>`<div class="log-item"><strong>${i.receipt?"🧾 ":""}${escapeHtml(i.time?i.time+" ":"")}${escapeHtml(i.title)}</strong>${i.visitedDate?` <span class="badge">${escapeHtml(i.visitedDate)}</span>`:""} <span class="record-amount">${escapeHtml(amountLabel(i))}</span>${i.menu?`<div class="card-memo">${escapeHtml(i.menu)}</div>`:""}${i.memo?`<div class="card-memo">${escapeHtml(i.memo)}</div>`:""}${photoStripHtml(i,i.receipt)}<button class="mini-btn" data-action="${i.receipt?"receipt-edit":"edit"}" data-id="${escapeHtml(i.id)}">기록 수정</button>${i.receipt?` <button class="mini-btn danger" data-action="receipt-delete" data-id="${escapeHtml(i.id)}">삭제</button>`:""}</div>`).join(""):'<div class="empty-hint">방문 완료 체크 또는 영수증 추가로 자동 기록됩니다.</div>');const note=document.getElementById("dailyNote");if(note&&document.activeElement!==note)note.value=state.savedLogs.find(l=>l.id===`note_${d}`)?.content||"";document.getElementById("savedLogsList").innerHTML=state.savedLogs.filter(l=>!l.id.startsWith("note_")).map(l=>`<div class="section-box"><strong>${escapeHtml(l.title)}</strong><pre style="white-space:pre-wrap;font-family:inherit">${escapeHtml(l.content)}</pre><button class="mini-btn danger" data-action="log-delete" data-id="${escapeHtml(l.id)}">사본 삭제</button></div>`).join("")||'<div class="empty-hint">자동 기록은 위에서 언제든 볼 수 있어요.</div>'; }
+  // 여행 기록표: 일정 하나 = 한 줄 묶음 (시간 → 장소·금액 → 산 것·먹은 것 → 메모·사진)
+  function logGroups(d){const items=recordItems(d),groups=[],byHead={};
+    for(const i of items){const parent=i.receiptFor?state.items.find(x=>x.id===i.receiptFor&&!x.deletedAt):null,head=parent||i;
+      let g=byHead[head.id];if(!g){g={head,receipts:[]};byHead[head.id]=g;groups.push(g);}
+      if(i.receipt&&!g.receipts.includes(i))g.receipts.push(i);}
+    return groups;}
+  function groupTotal(g){const t={},add=(c,a)=>{if(a>0)t[c]=(t[c]||0)+a;};if(!g.head.receipt&&g.head.cost>0)add(g.head.costCurrency||"KRW",Number(g.head.cost));g.receipts.forEach(r=>add(r.currency||"KRW",Number(r.originalAmount)||0));return Object.entries(t).map(([c,a])=>formatMoney(a,c)).join(" + ");}
+  function groupTime(g){return g.head.time||g.receipts.find(r=>r.time)?.time||"";}
+  function menuLines(m){return String(m||"").split(/\n+/).map(x=>x.trim().replace(/^[-·•*]\s*/,"")).filter(Boolean);}
+  function logEntryHtml(g){const h=g.head,icon=(CAT_MAP[h.category]?.[1]||"📍").split(" ")[0],time=groupTime(g),total=groupTotal(g),multi=g.receipts.length>1;
+    const buys=g.receipts.map(r=>{const lines=menuLines(r.menu);return (lines.length||multi)?`<div class="log-buy">${multi?`<div class="log-buy-head">🧾 ${escapeHtml(r.time||"")} <span class="record-amount">${escapeHtml(amountLabel(r))}</span></div>`:""}${lines.length?`<ul>${lines.map(l=>`<li>${escapeHtml(l)}</li>`).join("")}</ul>`:""}</div>`:"";}).join("");
+    const memos=[h.memo,...g.receipts.filter(r=>r!==h).map(r=>r.memo)].filter(Boolean);
+    const pics=[h.pics,...g.receipts.filter(r=>r!==h).map(r=>r.pics)].filter(Boolean).join(",");
+    const btns=(h.receipt?`<button class="mini-btn" data-action="receipt-edit" data-id="${escapeHtml(h.id)}">기록 수정</button> <button class="mini-btn danger" data-action="receipt-delete" data-id="${escapeHtml(h.id)}">삭제</button>`:`<button class="mini-btn" data-action="edit" data-id="${escapeHtml(h.id)}">기록 수정</button>`)+g.receipts.filter(r=>r!==h).map((r,n)=>` <button class="mini-btn" data-action="receipt-edit" data-id="${escapeHtml(r.id)}">🧾${multi?n+1:""} 수정</button> <button class="mini-btn danger" data-action="receipt-delete" data-id="${escapeHtml(r.id)}">🧾${multi?n+1:""} 삭제</button>`).join("");
+    return `<div class="log-entry"><div class="log-time">${escapeHtml(time||"--:--")}</div><div class="log-main"><div class="log-place"><strong>${icon} ${escapeHtml(h.title)}</strong>${total?`<span class="record-amount">${escapeHtml(total)}</span>`:""}</div>${buys}${memos.map(m=>`<div class="card-memo">${escapeHtml(m)}</div>`).join("")}${photoStripHtml({pics},g.receipts.length>0)}<div class="log-btns">${btns}</div></div></div>`;}
+  function renderDailyLog(){const d=state.activeDay,groups=logGroups(d);const preview=document.getElementById("liveDailyPreview");const dt=dayDate(d);
+    const sum={};groups.forEach(g=>{if(!g.head.receipt&&g.head.cost>0)sum[g.head.costCurrency||"KRW"]=(sum[g.head.costCurrency||"KRW"]||0)+Number(g.head.cost);g.receipts.forEach(r=>{const c=r.currency||"KRW";sum[c]=(sum[c]||0)+(Number(r.originalAmount)||0);});});
+    const sumText=Object.entries(sum).filter(([,a])=>a>0).map(([c,a])=>formatMoney(a,c)).join(" + ");
+    preview.innerHTML=`<div class="log-sheet-head"><div><strong>${escapeHtml(dayLabel(d))}</strong>${dt?`<span>${dt.getFullYear()}년 ${dt.getMonth()+1}월 ${dt.getDate()}일</span>`:""}</div>${sumText?`<div class="record-amount">합계 ${escapeHtml(sumText)}</div>`:""}</div>`+(groups.length?groups.map(logEntryHtml).join(""):'<div class="empty-hint">방문 완료 체크 또는 영수증 추가로 자동 기록됩니다.</div>');const note=document.getElementById("dailyNote");if(note&&document.activeElement!==note)note.value=state.savedLogs.find(l=>l.id===`note_${d}`)?.content||"";document.getElementById("savedLogsList").innerHTML=state.savedLogs.filter(l=>!l.id.startsWith("note_")).map(l=>`<div class="section-box"><strong>${escapeHtml(l.title)}</strong><pre style="white-space:pre-wrap;font-family:inherit">${escapeHtml(l.content)}</pre><button class="mini-btn danger" data-action="log-delete" data-id="${escapeHtml(l.id)}">사본 삭제</button></div>`).join("")||'<div class="empty-hint">자동 기록은 위에서 언제든 볼 수 있어요.</div>'; }
   function renderExpenses(){const items=getSortedItems().filter(i=>i.receipt||i.cost>0);const totals={};items.forEach(i=>{const c=i.receipt?i.currency||"KRW":i.costCurrency||"KRW";totals[c]=(totals[c]||0)+(i.receipt?Number(i.originalAmount)||0:Number(i.cost)||0);});document.getElementById("expenseSummary").innerHTML=Object.entries(totals).map(([c,a])=>`<span class="badge expense">${escapeHtml(formatMoney(a,c))}</span>`).join(" ")||"아직 기록이 없어요.";document.getElementById("expenseList").innerHTML=items.map(i=>`<div class="section-box"><span class="badge">${escapeHtml(i.visitedDate||dayLabel(i.visitedDay||dayOf(i)))}</span> <strong>${escapeHtml(i.title)}</strong><div class="record-amount">${escapeHtml(amountLabel(i))}</div>${i.menu?`<div class="card-memo">${escapeHtml(i.menu)}</div>`:""}${i.memo?`<div class="card-memo">${escapeHtml(i.memo)}</div>`:""}${photoStripHtml(i,i.receipt)}<button class="mini-btn" data-action="${i.receipt?"receipt-edit":"edit"}" data-id="${escapeHtml(i.id)}">수정</button> <button class="mini-btn danger" data-action="delete" data-id="${escapeHtml(i.id)}">삭제</button></div>`).join("");}
   function renderVault() {
     const fo = state.items.find(i => i.id === FLIGHT_IDS.out && !i.deletedAt);
@@ -3162,7 +3194,7 @@
     lastDeleted = null;
   }
 
-  function buildDailyLogText(d=state.activeDay){return `[${state.title} - ${dayLabel(d)} 기록]\n`+recordItems(d).map(i=>[`${i.time||""} ${i.title} ${amountLabel(i)}`.trim(),i.menu,i.memo].filter(Boolean).join("\n")).join("\n\n")+"\n"+(state.savedLogs.find(l=>l.id===`note_${d}`)?.content||"");}
+  function buildDailyLogText(d=state.activeDay){return `[${state.title} - ${dayLabel(d)} 기록]\n\n`+logGroups(d).map(g=>{const h=g.head,t=groupTotal(g),lines=[`${groupTime(g)||"--:--"}  ${h.title}${t?`  ${t}`:""}`];g.receipts.forEach(r=>menuLines(r.menu).forEach(l=>lines.push(`   · ${l}`)));[h.memo,...g.receipts.filter(r=>r!==h).map(r=>r.memo)].filter(Boolean).forEach(m=>lines.push(`   📝 ${m}`));return lines.join("\n");}).join("\n\n")+"\n\n"+(state.savedLogs.find(l=>l.id===`note_${d}`)?.content||"");}
   function saveDailyLogSnapshot() {
     const newLog = {
       id: `snapshot_${state.activeDay}`,
