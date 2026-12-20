@@ -1064,7 +1064,7 @@
       <input id="rcMemo" class="form-control" placeholder="예: 5,800엔" />
     </div>
     <button id="receiptSaveBtn" class="btn-full" onclick="saveReceiptCard()">저장하기</button>
-    <button id="receiptAnotherBtn" class="icon-btn" style="display:none; width:100%; justify-content:center; margin-top:8px; padding:10px;" onclick="addAnotherReceipt()">➕ 이 일정에 영수증 하나 더 추가</button>
+    <div id="rcSavedList"></div>
   </div>
 </div>
 
@@ -2787,7 +2787,7 @@
         }
         ${index > 0 ? `<button class="mini-btn" data-action="reorder" data-id="${idAttr}" data-dir="-1">▲ 위로</button>` : ""}
         ${index < listLength - 1 ? `<button class="mini-btn" data-action="reorder" data-id="${idAttr}" data-dir="1">▼ 아래로</button>` : ""}
-        ${!isWishlist?`<button class="mini-btn" data-action="receipt-link" data-id="${idAttr}">${receiptsOf(item).length?"🧾 영수증 보기":"🧾 영수증 추가"}</button><a class="mini-btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(item.address||item.title)}" target="_blank" rel="noopener">길찾기</a>`:`<button class="mini-btn" data-action="move" data-id="${idAttr}" data-day="${todayDay()>=1&&todayDay()<=state.totalDays?todayDay():activeDay}">${todayDay()>=1&&todayDay()<=state.totalDays?"오늘":"선택한 날"} 일정에 추가</button>`}
+        ${!isWishlist?`<button class="mini-btn" data-action="receipt-link" data-id="${idAttr}">🧾 영수증${receiptsOf(item).length?` ${receiptsOf(item).length}`:""}</button><a class="mini-btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(item.address||item.title)}" target="_blank" rel="noopener">길찾기</a>`:`<button class="mini-btn" data-action="move" data-id="${idAttr}" data-day="${todayDay()>=1&&todayDay()<=state.totalDays?todayDay():activeDay}">${todayDay()>=1&&todayDay()<=state.totalDays?"오늘":"선택한 날"} 일정에 추가</button>`}
         <button class="mini-btn" data-action="edit" data-id="${idAttr}">✏️ 수정/메모</button>
         <button class="mini-btn danger" data-action="delete" data-id="${idAttr}">삭제</button>
       </div>
@@ -2942,7 +2942,10 @@
     if(d)photoMem[k]=d;return d||null;
   }
   // 이 일정에 붙은 영수증들 (영수증으로 만든 일정이면 자기 자신)
-  function addAnotherReceipt(){const cur=state.items.find(i=>i.id===receiptEditId);if(!cur)return;const parentId=cur.receiptFor||cur.id,parent=state.items.find(i=>i.id===parentId&&!i.deletedAt);if(!parent)return;openModal("receiptModal");setVal("rcDay",parent.day);populateReceiptLink();setVal("rcLink","link:"+parent.id);setVal("rcStore",parent.title);}
+  // 일정 카드의 🧾 영수증: 위에서 바로 새 영수증을 찍고, 아래에 이 일정에 붙은 영수증이 같이 보임
+  function openReceiptFor(id){const parent=state.items.find(i=>i.id===id&&!i.deletedAt);openModal("receiptModal");if(!parent)return;setVal("rcDay",dayOf(parent)||state.activeDay);populateReceiptLink();setVal("rcLink","link:"+parent.id);setVal("rcStore",parent.title);renderSavedReceipts(parent);}
+  function renderSavedReceipts(parent){const box=document.getElementById("rcSavedList");const rs=parent?receiptsOf(parent):[];
+    box.innerHTML=rs.length?`<div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border)"><strong style="font-size:14px">🧾 이 일정의 영수증 ${rs.length}장</strong>${rs.map(r=>`<div class="section-box" style="margin-top:8px">${r.visitedDate?`<span class="badge">${escapeHtml(r.visitedDate)}</span> `:""}${r.time?`<span class="badge">⏰ ${escapeHtml(r.time)}</span> `:""}<strong>${escapeHtml(r.title)}</strong> <span class="record-amount">${escapeHtml(amountLabel(r))}</span>${r.menu?`<div class="card-memo">${escapeHtml(r.menu)}</div>`:""}${r.memo?`<div class="card-memo">${escapeHtml(r.memo)}</div>`:""}${photoStripHtml(r)}${r.id===receiptEditId?'<div class="card-meta" style="margin-top:6px">✏️ 위에서 수정 중이에요</div>':`<button class="mini-btn" style="margin-top:6px" data-action="receipt-edit" data-id="${escapeHtml(r.id)}">수정</button>`}</div>`).join("")}</div>`:"";}
   function receiptsOf(item){if(item.receipt&&item.receiptFor)return [item];return (item.receipt?[item]:[]).concat(state.items.filter(r=>r.receipt&&r.receiptFor===item.id&&!r.deletedAt).sort((a,b)=>(a.order||0)-(b.order||0)));}
   function photoStripHtml(item){const ids=picList(item.pics);if(!ids.length)return "";return `<div class="photo-strip">${ids.map(pid=>`<img class="user-photo" data-trip="${escapeHtml(state.id)}" data-pid="${escapeHtml(pid)}" alt="사진" />`).join("")}</div>`;}
   function hydratePhotos(root=document){root.querySelectorAll("img.user-photo:not([data-loading])").forEach(async img=>{img.dataset.loading="1";const d=await loadPhoto(img.dataset.trip,img.dataset.pid);if(d)img.src=d;else img.classList.add("missing");});}
@@ -3266,7 +3269,7 @@
       document.getElementById("shareTripName").textContent = state.title || "이 여행";
     }
     if (id === "receiptModal") {
-      receiptEditId="";receiptBaseline=null;setPhotoDraft("rc","");document.getElementById("receiptAnotherBtn").style.display="none";beginRequest("receipt");for(const k of ["rcStore","rcAmount","rcCurrency","rcMenu","rcMemo","rcTime","rcDate"])setVal(k,"");setVal("rcCurrency","JPY");document.getElementById("receiptSaveBtn").disabled=false;clearNotice("receiptStatus");
+      receiptEditId="";receiptBaseline=null;setPhotoDraft("rc","");document.getElementById("rcSavedList").innerHTML="";beginRequest("receipt");for(const k of ["rcStore","rcAmount","rcCurrency","rcMenu","rcMemo","rcTime","rcDate"])setVal(k,"");setVal("rcCurrency","JPY");document.getElementById("receiptSaveBtn").disabled=false;clearNotice("receiptStatus");
       populateDaySelects();
       document.getElementById("rcDay").value = String(state.activeDay);
       populateReceiptLink();setVal("rcDate",dateString(dayDate(state.activeDay)));
@@ -3304,8 +3307,7 @@
       switch (action) {
         case "copy-address": { const address=el.parentElement.querySelector(".address-text")?.textContent||""; if(address)copyText(address).then(ok=>showToast(ok?"주소를 복사했어요.":"주소를 길게 눌러 직접 복사해 주세요."));break;}
         case "manual-search": {const mode=el.dataset.mode,q=el.dataset.query,url=(q.match(/https:\/\/\S+/)||[""])[0],p=looksLikeShare(q)?parsePlaceShare(q):null;const day=mode==="wish"?0:mode==="modal"?Number(val("placeTarget")):state.activeDay;closeModal("placeModal");openAddCardModal(day,{title:p?.name||(url?"":q),address:p?.address||"",mapUrl:url});break;}
-        case "receipt-link": {const it=state.items.find(i=>i.id===id),rs=it?receiptsOf(it):[];if(rs.length){editReceipt(rs[rs.length-1].id);break;}}
-          openModal("receiptModal");setVal("rcLink","link:"+id);setVal("rcStore",state.items.find(i=>i.id===id)?.title);break;
+        case "receipt-link": openReceiptFor(id);break;
         case "receipt-edit": editReceipt(id);break;
         case "restore-item": restoreItem(state.id,id);openTrash();break;
         case "purge-item": purgeItem(id);break;
@@ -3569,7 +3571,7 @@
       if(date.slice(0,4)!==state.startDate.slice(0,4)&&fd>=1&&fd<=state.totalDays&&confirm(`여행 시작일이 ${state.startDate}로 되어 있어요. 연도가 영수증(${date.slice(0,4)}년)과 달라요.\n여행 시작일을 ${fixed}로 고칠까요?`)){
         state.startDate=fixed;markMetaDirty(state,["startDate"]);const si=document.getElementById("startDateInput");if(si)si.value=fixed;const old=val("rcLink");renderAll();populateDaySelects();setVal("rcDay",fd);populateReceiptLink();if([...document.getElementById("rcLink").options].some(o=>o.value===old))setVal("rcLink",old);setNotice("receiptStatus",`여행 시작일을 ${fixed}로 고쳤어요. 가족 폰에도 같이 반영돼요.`);
       }else setNotice("receiptStatus","영수증 날짜가 여행 기간 밖이에요. 날짜를 확인해 주세요.",true);}}
-  function editReceipt(id){const i=state.items.find(x=>x.id===id&&!x.deletedAt);if(!i)return;openModal("receiptModal");receiptEditId=id;setVal("rcDay",i.day);populateReceiptLink();setVal("rcLink",i.receiptFor&&state.items.some(x=>x.id===i.receiptFor&&!x.deletedAt)?"link:"+i.receiptFor:"new:"+i.category);for(const [k,v] of Object.entries({rcStore:i.title,rcAmount:i.originalAmount,rcCurrency:i.currency,rcDate:i.visitedDate,rcTime:i.time,rcMenu:i.menu,rcMemo:i.memo}))setVal(k,v);setPhotoDraft("rc",i.pics);document.getElementById("receiptAnotherBtn").style.display="";receiptBaseline=structuredClone(i);}
+  function editReceipt(id){const i=state.items.find(x=>x.id===id&&!x.deletedAt);if(!i)return;openModal("receiptModal");receiptEditId=id;setVal("rcDay",i.day);populateReceiptLink();setVal("rcLink",i.receiptFor&&state.items.some(x=>x.id===i.receiptFor&&!x.deletedAt)?"link:"+i.receiptFor:"new:"+i.category);for(const [k,v] of Object.entries({rcStore:i.title,rcAmount:i.originalAmount,rcCurrency:i.currency,rcDate:i.visitedDate,rcTime:i.time,rcMenu:i.menu,rcMemo:i.memo}))setVal(k,v);setPhotoDraft("rc",i.pics);renderSavedReceipts(state.items.find(x=>x.id===i.receiptFor&&!x.deletedAt)||i);receiptBaseline=structuredClone(i);}
   function fillFlightResult(r){for(const [prefix,leg] of [["fo",r.out||{}],["fr",r.ret||{}]])for(const [k,v] of Object.entries({no:leg.flightNo,date:leg.date,dep:leg.dep,depTime:leg.depTime,arr:leg.arr,arrTime:leg.arrTime}))if(v)setVal(prefix+"_"+k,v);if(r.bookingNo)setVal("f_booking",r.bookingNo);if(r.cost!=null&&Number(r.cost)>=0)setVal("f_cost",r.cost);}
   function allowShorten(n){const outside=getSortedItems().filter(i=>!i.leg&&(i.day>n||i.checkOut>n||i.visitedDay>n));if(!outside.length)return true;alert(`여행 기간 밖 일정·숙소·방문 기록 ${outside.length}개가 있어요. 먼저 날짜를 옮기거나 휴지통으로 이동해 주세요. 기록을 보호하기 위해 변경을 취소합니다.`);return false;}
   function restoreItem(tripId,id){const t=app.trips[tripId],i=t?.items.find(x=>x.id===id&&x.deletedAt&&!x.purged);if(!i)return;if((i.day>t.totalDays||i.checkOut>t.totalDays||i.visitedDay>t.totalDays)&&!i.leg){if(isStay(i)||i.visited){alert("여행 기간을 먼저 늘려 주세요.");return;}i.day=0;}i.deletedAt=0;markItemDirty(id,["deletedAt","day"],t);renderAll();showToast("복구했어요.");}
