@@ -1064,7 +1064,7 @@
     </div>
     <button id="receiptSaveBtn" class="btn-full" onclick="saveReceiptCard()">저장하기</button>
     <div id="rcSavedList"></div>
-    <div style="text-align:right;font-size:11px;color:#9ca3af;margin-top:10px;">앱 버전 12.20-사진2</div>
+    <div style="text-align:right;font-size:11px;color:#9ca3af;margin-top:10px;">앱 버전 12.20-사진3</div>
   </div>
 </div>
 
@@ -3034,7 +3034,7 @@
   function openEditCardModal(id) {
     const item = state.items.find(i => i.id === id);
     if (!item) return;
-    if(item.receipt)return editReceipt(id);
+    if(item.receipt&&item.receiptFor)return editReceipt(id);
     if (item.category === "flight" && item.leg) return openFlightModal();
     if (isStay(item)) return openHotelModal(item.id);
     populateDaySelects(item.day);
