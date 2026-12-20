@@ -1078,7 +1078,7 @@
     </div>
     <button id="receiptSaveBtn" class="btn-full" onclick="saveReceiptCard()">저장하기</button>
     <div id="rcSavedList"></div>
-    <div style="text-align:right;font-size:11px;color:#9ca3af;margin-top:10px;">앱 버전 12.20-기록표</div>
+    <div style="text-align:right;font-size:11px;color:#9ca3af;margin-top:10px;">앱 버전 12.20-기록표2</div>
   </div>
 </div>
 
@@ -2813,7 +2813,7 @@
     const container = document.getElementById("scheduleList");
     document.getElementById("dayAddLabel").textContent = `📍 ${dayLabel(state.activeDay)}에 장소 추가`;
     container.innerHTML = stayBannerHtml(state.activeDay);
-    const dayItems = getSortedItems(state.activeDay).filter(i => !isStay(i) && !i.receiptFor);
+    const dayItems = getSortedItems(state.activeDay).filter(i => !isStay(i) && !linkedReceipt(i));
     const outside=getSortedItems().filter(i=>!i.leg&&(i.day>state.totalDays||i.checkOut>state.totalDays));if(outside.length)container.insertAdjacentHTML("beforeend",`<div class="section-box"><strong>여행 기간 밖 일정 (${outside.length})</strong>${outside.map(i=>`<div class="log-item">${escapeHtml(i.title)} <button class="mini-btn" data-action="edit" data-id="${escapeHtml(i.id)}">날짜 수정</button></div>`).join("")}</div>`);
 
     if (dayItems.length === 0) {
@@ -3005,11 +3005,17 @@
 
   // "¥5,341", "5,341円" 같은 글자도 숫자만 남김
   // 일정에 연결된 영수증이면 그 일정 이름 (영수증에 가게 이름이 없을 때 대신 씀)
+  // 다른 일정에 붙어 있는 영수증인지 (붙은 일정이 지워졌으면 혼자 보이게)
+  function linkedReceipt(i){return !!(i.receiptFor&&state.items.some(x=>x.id===i.receiptFor&&!x.deletedAt));}
+  // 영수증 삭제 = 영수증만 지움. 영수증으로 만든 일정이면 일정은 남기고 영수증 내용(금액·메뉴·영수증 사진)만 비움
   function deleteReceipt(id){const r=state.items.find(i=>i.id===id&&!i.deletedAt);if(!r)return;
-    if(!confirm(r.receiptFor?"이 영수증을 지울까요?\n(휴지통에서 되살릴 수 있어요)":"이 영수증을 지우면 영수증으로 만든 일정도 같이 지워져요.\n지울까요? (휴지통에서 되살릴 수 있어요)"))return;
     const parent=r.receiptFor?state.items.find(i=>i.id===r.receiptFor&&!i.deletedAt):null,inModal=modalOpen("receiptModal");
-    deleteItem(id);
-    if(inModal){if(parent){if(receiptEditId===id)openReceiptFor(parent.id);else renderSavedReceipts(parent);}else closeModal("receiptModal");}}
+    if(!confirm(parent?"이 영수증만 지울까요?\n(휴지통에서 되살릴 수 있어요)":`'${r.title}' 일정은 그대로 두고, 영수증 내용(금액·메뉴·영수증 사진)만 지울까요?`))return;
+    if(parent){deleteItem(id);}
+    else{const pics=picList(r.pics),rp=r.receiptPic&&pics.includes(r.receiptPic)?r.receiptPic:pics[0];if(rp)queuePhotoOp("del",state.id,rp);
+      Object.assign(r,{receipt:false,originalAmount:0,currency:"",menu:"",cost:0,receiptPic:"",pics:pics.filter(x=>x!==rp).join(",")});
+      markItemDirty(r.id,["receipt","originalAmount","currency","menu","cost","receiptPic","pics"]);flushPhotos();renderAll();showToast("영수증만 지웠어요. 일정은 그대로 있어요.");}
+    if(inModal){const host=parent||r;if(receiptEditId===id||!parent)openReceiptFor(host.id);else renderSavedReceipts(host);}}
   function linkedTitle(){const l=val("rcLink")||"";if(!l.startsWith("link:"))return "";return state.items.find(i=>i.id===l.slice(5)&&!i.deletedAt)?.title||"";}
   function toAmount(v){if(v==null)return "";const t=String(v).replace(/[^\d.]/g,"");return t&&Number.isFinite(Number(t))?String(Number(t)):"";}
   // Gemini가 메뉴를 문자열/객체/배열 어떤 모양으로 줘도 사람이 읽는 줄 글로 바꿈
@@ -3042,7 +3048,7 @@
       if(dd>=1&&dd<=state.totalDays){if(!confirm(`결제 날짜(${date})는 ${dayLabel(dd)}예요.\n선택한 ${dayLabel(day)}에 그대로 저장할까요?\n\n[취소]를 누르면 ${dayLabel(dd)}로 바꿔 드려요.`)){setVal("rcDay",dd);populateReceiptLink();setNotice("receiptStatus",`${dayLabel(dd)}로 바꿨어요. 확인 후 다시 저장해 주세요.`);return;}}
       else if(!confirm(`결제 날짜(${date})가 여행 기간(${dateString(dayDate(1))} ~ ${dateString(dayDate(state.totalDays))}) 밖이에요.\n선택한 ${dayLabel(day)}에 그대로 저장할까요?`))return;
     }
-    const payload={title,day,category:parent?.category||link.slice(4)||"expense",time:val("rcTime"),memo:val("rcMemo"),menu:val("rcMenu"),pics:photoDrafts.rc.ids.join(","),receipt:true,receiptFor:parent?.id||"",currency,originalAmount:amount,cost:currency==="KRW"?amount:0,visited:true,visitedDay:day,visitedDate:date};
+    const payload={title,day,category:parent?.category||link.slice(4)||"expense",time:val("rcTime"),memo:val("rcMemo"),menu:val("rcMenu"),pics:photoDrafts.rc.ids.join(","),receiptPic:photoDrafts.rc.auto&&photoDrafts.rc.ids.includes(photoDrafts.rc.auto)?photoDrafts.rc.auto:(receiptEditId?(state.items.find(i=>i.id===receiptEditId)?.receiptPic||""):""),receipt:true,receiptFor:parent?.id||"",currency,originalAmount:amount,cost:currency==="KRW"?amount:0,visited:true,visitedDay:day,visitedDate:date};
     if(receiptEditId){const item=state.items.find(i=>i.id===receiptEditId&&!i.deletedAt);if(!item){setNotice("receiptStatus","삭제된 기록입니다.",true);return;}commitDraftPhotos("rc",item.pics);const fields=Object.keys(payload).filter(k=>String(payload[k]??"")!==String(receiptBaseline?.[k]??""));Object.assign(item,pickFields(payload,fields));if(fields.length)markItemDirty(item.id,fields);}
     else{commitDraftPhotos("rc","");const item={id:newId("rc"),order:Date.now(),...payload};state.items.push(item);markItemDirty(item.id);}
     if(parent&&!parent.visited){parent.visited=true;parent.visitedDay=day;parent.visitedDate=date;markItemDirty(parent.id,["visited","visitedDay","visitedDate"]);}
@@ -3147,7 +3153,7 @@
 
   // 순서를 바꿀 수 있는 카드들 (항공·숙소는 자리가 고정이라 빼고)
   function movableGroup(item) {
-    return getSortedItems(dayOf(item)).filter(i => !isStay(i) && !i.receiptFor && !(i.category === "flight" && i.leg));
+    return getSortedItems(dayOf(item)).filter(i => !isStay(i) && !linkedReceipt(i) && !(i.category === "flight" && i.leg));
   }
 
   function reorderItem(id, dir) {
@@ -3608,14 +3614,14 @@
   function dateString(d){return d?`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`:"";}
   function todayDay(){return state.startDate?daysBetween(state.startDate,dateString(new Date()))+1:0;}
   function selectToday(notify){const d=todayDay();if(d>=1&&d<=state.totalDays){state.activeDay=d;if(notify){saveLocalOnly();renderAll();}}else if(notify)showToast("오늘은 이 여행 기간에 포함되지 않아요.");}
-  function sortDayByTime(){const items=getSortedItems(state.activeDay).filter(i=>!i.leg&&!isStay(i)&&!i.receiptFor);const key=i=>i.time||({"오전":"09:00","오후":"13:00","저녁":"18:00"}[i.period]||"99:99");items.sort((a,b)=>key(a).localeCompare(key(b)));items.forEach((i,k)=>{i.order=(k+1)*1000;markItemDirty(i.id,["order"]);});renderAll();}
+  function sortDayByTime(){const items=getSortedItems(state.activeDay).filter(i=>!i.leg&&!isStay(i)&&!linkedReceipt(i));const key=i=>i.time||({"오전":"09:00","오후":"13:00","저녁":"18:00"}[i.period]||"99:99");items.sort((a,b)=>key(a).localeCompare(key(b)));items.forEach((i,k)=>{i.order=(k+1)*1000;markItemDirty(i.id,["order"]);});renderAll();}
   function safeMapUrl(u){try{const x=new URL(u);return x.protocol==="https:"&&(/^(www\.|maps\.)?google\.[a-z.]+$/i.test(x.hostname)||x.hostname==="maps.app.goo.gl"||x.hostname==="goo.gl");}catch{return false;}}
   function fillCardExtras(i={}){for(const [k,v] of Object.entries({cardAddress:i.address,cardLink:i.mapUrl,cardRating:i.rating,cardCost:i.cost||"",cardCurrency:i.costCurrency||(i.id&&i.cost>0?"KRW":"JPY"),cardRegion:i.region,cardPeriod:i.period}))setVal(k,v);document.getElementById("cardFixed").checked=!!i.fixed;document.getElementById("cardStar").checked=!!i.star;}
   function readCardPayload(){return {day:Number(val("cardDay")),category:val("cardCategory"),title:val("cardTitle").trim(),time:val("cardTime"),memo:val("cardMemo").trim(),address:val("cardAddress").trim(),mapUrl:val("cardLink").trim(),rating:val("cardRating"),cost:Number(val("cardCost")||0),costCurrency:val("cardCurrency")||"JPY",region:val("cardRegion").trim(),period:val("cardPeriod"),fixed:document.getElementById("cardFixed").checked,star:document.getElementById("cardStar").checked,pics:photoDrafts.card.ids.join(",")};}
   function formatMoney(n,c){const v=Number(n||0).toLocaleString("ko-KR",{maximumFractionDigits:2});return c==="JPY"?`¥${v}`:c==="KRW"?`${v}원`:`${c||""} ${v}`.trim();}
   function amountLabel(i){return i.receipt?formatMoney(i.originalAmount,i.currency||"KRW"):i.cost>0?formatMoney(i.cost,i.costCurrency||"KRW"):"";}
   // 하루 기록은 일정표 순서대로. 일정에 붙은 영수증은 그 일정 바로 뒤에, 일정표에 없는 건 맨 뒤에 시간순
-  function recordItems(d){const pos={};getSortedItems(d).filter(i=>!isStay(i)&&!i.receiptFor).forEach((i,n)=>pos[i.id]=n);
+  function recordItems(d){const pos={};getSortedItems(d).filter(i=>!isStay(i)&&!linkedReceipt(i)).forEach((i,n)=>pos[i.id]=n);
     const key=i=>{const own=pos[i.id],par=i.receiptFor?pos[i.receiptFor]:undefined;return own!==undefined?[own,0]:par!==undefined?[par,1]:[1e6,2];};
     return getSortedItems().filter(i=>i.visited&&(i.visitedDay||dayOf(i))===d).sort((a,b)=>{const ka=key(a),kb=key(b);return ka[0]-kb[0]||ka[1]-kb[1]||(ka[0]===1e6?(a.time||"99:99").localeCompare(b.time||"99:99"):0)||a.order-b.order;});}
   function saveDailyNote(){const d=state.activeDay,id=`note_${d}`;state.savedLogs=state.savedLogs.filter(l=>l.id!==id);state.savedLogs.push({id,title:dayLabel(d),content:val("dailyNote"),createdAt:Date.now()});markLogDirty(id);showToast("오늘의 한 줄을 저장했어요.");}
